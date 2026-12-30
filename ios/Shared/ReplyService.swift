@@ -20,9 +20,30 @@ enum ReplyServiceError: LocalizedError {
     }
 }
 
+private struct ApproachPayload: Encodable {
+    let name: String
+    let instructions: String
+    let flirtiness: Int
+    let humor: Int
+    let formality: Int
+}
+
+private struct AboutMePayload: Encodable {
+    let name: String
+    let occupation: String
+    let location: String
+    let interests: String
+    let details: String
+}
+
 private struct ReplyRequest: Encodable {
     let context: String
-    let tone: String
+    let tone: String?
+    let mode: String
+    let approach: ApproachPayload?
+    let aboutMe: AboutMePayload?
+    let minLength: Int
+    let maxLength: Int
 }
 
 private struct ReplyResponse: Decodable {
@@ -31,7 +52,15 @@ private struct ReplyResponse: Decodable {
 }
 
 enum ReplyService {
-    static func generate(tone: String, context: String) async throws -> [String] {
+    private static let legacyTones: Set<String> = ["Playful", "Warm", "Confident", "Witty"]
+
+    static func generate(
+        mode: ReplyMode,
+        approach: Approach?,
+        aboutMe: AboutMe,
+        length: ReplyLengthSettings,
+        context: String
+    ) async throws -> [String] {
         let baseURL = SharedSettings.value(for: .backendURL)
         let token = SharedSettings.value(for: .apiToken)
         guard !baseURL.isEmpty, !token.isEmpty else {
@@ -41,20 +70,47 @@ enum ReplyService {
             throw ReplyServiceError.invalidURL
         }
 
+        let clamped = length.clamped
+        let payload = ReplyRequest(
+            context: String(context.prefix(4000)),
+            tone: approach.flatMap { legacyTones.contains($0.name) ? $0.name : nil },
+            mode: mode.rawValue,
+            approach: approach.map {
+                ApproachPayload(
+                    name: $0.name,
+                    instructions: $0.instructions,
+                    flirtiness: $0.flirtiness,
+                    humor: $0.humor,
+                    formality: $0.formality
+                )
+            },
+            aboutMe: aboutMe.isEmpty ? nil : AboutMePayload(
+                name: aboutMe.name,
+                occupation: aboutMe.occupation,
+                location: aboutMe.location,
+                interests: aboutMe.interests,
+                details: aboutMe.details
+            ),
+            minLength: clamped.minLength,
+            maxLength: clamped.maxLength
+        )
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 25
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(ReplyRequest(context: context, tone: tone))
+        request.httpBody = try JSONEncoder().encode(payload)
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ReplyServiceError.invalidResponse
         }
-        let payload = try JSONDecoder().decode(ReplyResponse.self, from: data)
-        guard (200..<300).contains(httpResponse.statusCode), let replies = payload.replies else {
-            throw ReplyServiceError.serverMessage(payload.error ?? "The reply service could not generate suggestions.")
+        let decoded = try JSONDecoder().decode(ReplyResponse.self, from: data)
+        guard (200..<300).contains(httpResponse.statusCode), let replies = decoded.replies else {
+            throw ReplyServiceError.serverMessage(
+                decoded.error ?? "The reply service could not generate suggestions."
+            )
         }
         return replies
     }

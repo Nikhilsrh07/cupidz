@@ -21,8 +21,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nikhilsrh07.cupidz
         INFOPLIST_KEY_CFBundleDisplayName: Cupidz
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Cupidz reads text from your latest screenshot on this phone when you tap “Use latest screenshot” in the keyboard, so it can draft openers and replies. The image itself is never sent anywhere."
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: App/Cupidz.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     entitlements:
       path: App/Cupidz.entitlements
       properties:
@@ -31,6 +34,9 @@ targets:
   CupidzKeyboard:
     type: app-extension
     platform: iOS
+    dependencies:
+      - sdk: Photos.framework
+      - sdk: Vision.framework
     sources:
       - path: Keyboard
       - path: Shared

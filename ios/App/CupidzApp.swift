@@ -4,7 +4,7 @@ import SwiftUI
 struct CupidzApp: App {
     var body: some Scene {
         WindowGroup {
-            SettingsView()
+            RootView()
         }
     }
 }

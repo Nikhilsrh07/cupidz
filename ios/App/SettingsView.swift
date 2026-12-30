@@ -3,7 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @State private var backendURL = SharedSettings.value(for: .backendURL)
     @State private var apiToken = SharedSettings.value(for: .apiToken)
-    @State private var includeContext = SharedSettings.value(for: .includeContext) == "true"
+    @State private var includeContext = SharedSettings.includeNearbyContext
+    @State private var length = SharedSettings.loadReplyLength()
     @State private var statusMessage: String?
 
     var body: some View {
@@ -25,22 +26,49 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("Reply length") {
+                    Stepper("Minimum: \(length.minLength) characters", value: $length.minLength, in: 1...500, step: 5)
+                        .onChange(of: length.minLength) { _ in saveLength() }
+                    Stepper("Maximum: \(length.maxLength) characters", value: $length.maxLength, in: 10...500, step: 10)
+                        .onChange(of: length.maxLength) { _ in saveLength() }
+                    Text("Suggestions are kept inside this range. Shorter feels snappier; longer leaves room for a question.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Privacy") {
                     Toggle("Include nearby conversation text when I ask for ideas", isOn: $includeContext)
-                    Text("When off, Cupidz sends no conversation text. When on, nearby text is sent only after you tap the ideas button. Suggestions are never sent automatically.")
+                        .onChange(of: includeContext) { newValue in
+                            try? SharedSettings.save([.includeContext: newValue ? "true" : "false"])
+                        }
+                    Text("When off, Cupidz sends no nearby text. Screenshot text is separate: it is read on this phone, shown to you for confirmation, and sent only when you tap “Get ideas”. The screenshot image itself is never sent. Suggestions are never sent automatically.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 Section("Enable the keyboard") {
-                    Text("Open Settings → General → Keyboard → Keyboards → Add New Keyboard, choose Cupidz, then allow Full Access so the keyboard can connect to your reply service.")
-                    Text("Use a trusted HTTPS backend. Your provider's AI key stays on that backend.")
+                    Text("Open Settings → General → Keyboard → Keyboards → Add New Keyboard, choose Cupidz, then allow Full Access so the keyboard can connect to your reply service and read your latest screenshot when you ask.")
+                    Text("iOS will also ask for Photos access the first time you use the screenshot feature. Use a trusted HTTPS backend; your provider's AI key stays on that backend.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Cupidz")
+            .navigationTitle("Settings")
+            .onAppear {
+                backendURL = SharedSettings.value(for: .backendURL)
+                apiToken = SharedSettings.value(for: .apiToken)
+                includeContext = SharedSettings.includeNearbyContext
+                length = SharedSettings.loadReplyLength()
+            }
         }
+    }
+
+    private func saveLength() {
+        if length.minLength > length.maxLength {
+            length.maxLength = length.minLength
+        }
+        length = length.clamped
+        SharedSettings.saveReplyLength(length)
     }
 
     private func saveSettings() {
@@ -63,6 +91,7 @@ struct SettingsView: View {
                 .apiToken: apiToken,
                 .includeContext: includeContext ? "true" : "false",
             ])
+            saveLength()
             statusMessage = "Settings saved."
         } catch {
             statusMessage = "Could not save settings: \(error.localizedDescription)"

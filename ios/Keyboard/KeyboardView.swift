@@ -1,13 +1,5 @@
 import SwiftUI
-
-private enum KeyboardTone: String, CaseIterable, Identifiable {
-    case playful = "Playful"
-    case warm = "Warm"
-    case confident = "Confident"
-    case witty = "Witty"
-
-    var id: String { rawValue }
-}
+import UIKit
 
 private enum KeyLayout {
     static let letters = [
@@ -22,33 +14,53 @@ private enum KeyLayout {
     ]
 }
 
+private enum ScreenshotState: Equatable {
+    case idle
+    case loading
+    /// OCR text waiting for the user to confirm it.
+    case preview(String)
+    /// Confirmed text that will be sent on the next "Get ideas" tap.
+    case ready(String)
+}
+
 struct KeyboardView: View {
     let insertText: (String) -> Void
     let deleteBackward: () -> Void
     let nextKeyboard: () -> Void
     let contextBefore: () -> String
+    let hasFullAccess: Bool
 
-    @State private var tone: KeyboardTone = .playful
+    @State private var approaches: [Approach] = SharedSettings.loadApproaches().filter(\.isEnabled)
+    @State private var selectedApproachID: UUID? = SharedSettings.activeApproach()?.id
+    @State private var mode: ReplyMode = .reply
     @State private var suggestions: [String] = []
+    @State private var screenshotState: ScreenshotState = .idle
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var isUppercase = false
     @State private var isNumberLayout = false
 
+    private var selectedApproach: Approach? {
+        approaches.first(where: { $0.id == selectedApproachID }) ?? approaches.first
+    }
+
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 6) {
             ideaBar
+            screenshotBar
             if let errorMessage {
                 Text(errorMessage)
                     .font(.caption2)
                     .foregroundStyle(.red)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            screenshotPreview
             if !suggestions.isEmpty {
                 suggestionBar
             }
             keyRow(isNumberLayout ? KeyLayout.numbers[0] : KeyLayout.letters[0])
-            keyRow(isNumberLayout ? KeyLayout.numbers[1] : KeyLayout.letters[1], inset: 12)
+            keyRow(isNumberLayout ? KeyLayout.numbers[1] : KeyLayout.letters[1], inset: 14)
             HStack(spacing: 5) {
                 specialKey(isUppercase ? "⇧" : "shift", color: .secondary) {
                     isUppercase.toggle()
@@ -70,20 +82,49 @@ struct KeyboardView: View {
         .padding(.horizontal, 5)
         .padding(.vertical, 6)
         .background(Color(uiColor: .secondarySystemBackground))
+        .onAppear(perform: reloadApproaches)
     }
+
+    // MARK: - Top bars
 
     private var ideaBar: some View {
         HStack(spacing: 8) {
             Menu {
-                ForEach(KeyboardTone.allCases) { option in
-                    Button(option.rawValue) { tone = option }
+                if approaches.isEmpty {
+                    Text("No approaches enabled")
+                }
+                ForEach(approaches) { approach in
+                    Button {
+                        selectedApproachID = approach.id
+                        SharedSettings.selectedApproachID = approach.id
+                    } label: {
+                        if approach.id == selectedApproach?.id {
+                            Label(approach.name, systemImage: "checkmark")
+                        } else {
+                            Text(approach.name)
+                        }
+                    }
                 }
             } label: {
-                Text(tone.rawValue)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
+                HStack(spacing: 3) {
+                    Image(systemName: "wand.and.stars")
+                    Text(selectedApproach?.name ?? "Approach")
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                }
+                .font(.caption.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Picker("Mode", selection: $mode) {
+                ForEach(ReplyMode.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 150)
+
+            Spacer()
 
             Button(action: generateIdeas) {
                 HStack(spacing: 4) {
@@ -94,9 +135,76 @@ struct KeyboardView: View {
                         .font(.caption.weight(.semibold))
                 }
             }
-            .disabled(isLoading)
+            .disabled(isLoading || selectedApproach == nil)
         }
-        .frame(height: 30)
+        .frame(height: 32)
+    }
+
+    private var screenshotBar: some View {
+        HStack(spacing: 8) {
+            Button(action: loadLatestScreenshot) {
+                HStack(spacing: 4) {
+                    if screenshotState == .loading {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "camera.viewfinder")
+                    }
+                    Text(screenshotButtonTitle)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                }
+            }
+            .disabled(screenshotState == .loading)
+
+            Spacer()
+
+            if case .ready = screenshotState {
+                Button("Clear") { screenshotState = .idle }
+                    .font(.caption)
+            }
+        }
+        .frame(height: 26)
+    }
+
+    private var screenshotButtonTitle: String {
+        switch screenshotState {
+        case .idle: return "Use latest screenshot"
+        case .loading: return "Reading screenshot…"
+        case .preview: return "Screenshot text found"
+        case .ready: return "Screenshot text ready ✓"
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotPreview: some View {
+        if case .preview(let text) = screenshotState {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Text found in your latest screenshot — use it for ideas?")
+                    .font(.caption2.weight(.semibold))
+                ScrollView {
+                    Text(text)
+                        .font(.caption2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 54)
+                HStack(spacing: 12) {
+                    Button("Use this text") {
+                        screenshotState = .ready(text)
+                    }
+                    .font(.caption.weight(.semibold))
+                    Button("Discard") {
+                        screenshotState = .idle
+                    }
+                    .font(.caption)
+                    Spacer()
+                    Text("Image stays on your phone")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(8)
+            .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 
     private var suggestionBar: some View {
@@ -107,10 +215,11 @@ struct KeyboardView: View {
                         let preceding = contextBefore()
                         let separator = preceding.isEmpty || preceding.last?.isWhitespace == true ? "" : " "
                         insertText(separator + suggestion)
+                        SharedSettings.recordInsertion()
                     } label: {
                         Text(suggestion)
                             .font(.caption)
-                            .lineLimit(2)
+                            .lineLimit(3)
                             .multilineTextAlignment(.leading)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
@@ -120,8 +229,10 @@ struct KeyboardView: View {
                 }
             }
         }
-        .frame(height: 42)
+        .frame(height: 46)
     }
+
+    // MARK: - Keys (native iPhone keyboard look, adapts to light/dark)
 
     private func keyRow(_ keys: [String], inset: CGFloat = 0) -> some View {
         HStack(spacing: 5) {
@@ -143,9 +254,11 @@ struct KeyboardView: View {
     private func keyButton(_ title: String, wide: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title == "space" ? "" : title)
-                .font(.system(size: title.count > 1 ? 11 : 18))
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .font(.system(size: title.count > 1 ? 11 : 20))
+                .foregroundStyle(Color.primary)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 5))
+                .shadow(color: Color.black.opacity(0.18), radius: 0.5, y: 1)
                 .overlay {
                     if title == "space" {
                         Text("space")
@@ -168,23 +281,69 @@ struct KeyboardView: View {
                         .font(.system(size: 11, weight: .medium))
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 38)
-            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
+            .foregroundStyle(Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(color.opacity(0.22), in: RoundedRectangle(cornerRadius: 5))
+            .shadow(color: Color.black.opacity(0.18), radius: 0.5, y: 1)
         }
         .buttonStyle(.plain)
     }
 
+    // MARK: - Actions
+
+    private func reloadApproaches() {
+        approaches = SharedSettings.loadApproaches().filter(\.isEnabled)
+        if selectedApproach == nil {
+            selectedApproachID = approaches.first?.id
+        }
+    }
+
+    private func loadLatestScreenshot() {
+        errorMessage = nil
+        screenshotState = .loading
+        Task {
+            do {
+                let text = try await ScreenshotOCRService.latestScreenshotText(hasFullAccess: hasFullAccess)
+                screenshotState = .preview(text)
+            } catch {
+                screenshotState = .idle
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     private func generateIdeas() {
+        guard let approach = selectedApproach else {
+            errorMessage = "Enable at least one approach in the Cupidz app."
+            return
+        }
+        guard hasFullAccess else {
+            errorMessage = ScreenshotOCRError.fullAccessRequired.localizedDescription
+            return
+        }
         errorMessage = nil
         isLoading = true
+
+        let context: String
+        if case .ready(let screenshotText) = screenshotState {
+            context = screenshotText
+        } else if SharedSettings.includeNearbyContext {
+            context = String(contextBefore().suffix(4000))
+        } else {
+            context = ""
+        }
+
         Task {
             defer { isLoading = false }
             do {
-                let includeContext = SharedSettings.value(for: .includeContext) == "true"
                 suggestions = try await ReplyService.generate(
-                    tone: tone.rawValue,
-                    context: includeContext ? String(contextBefore().suffix(1200)) : ""
+                    mode: mode,
+                    approach: approach,
+                    aboutMe: SharedSettings.loadAboutMe(),
+                    length: SharedSettings.loadReplyLength(),
+                    context: context
                 )
+                SharedSettings.recordGeneration()
             } catch {
                 suggestions = []
                 errorMessage = error.localizedDescription
