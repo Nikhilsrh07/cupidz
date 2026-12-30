@@ -267,7 +267,7 @@ async function generateReplies(request, env, fetchImpl) {
     body: JSON.stringify({
       model,
       temperature: 0.8,
-      max_tokens: Math.min(700, Math.max(220, Math.ceil(request.maxLength * 1.2))),
+      max_tokens: Math.max(1500, Math.ceil(request.maxLength * 1.2)),
       messages: buildMessages(request),
     }),
     signal: AbortSignal.timeout(20_000),
