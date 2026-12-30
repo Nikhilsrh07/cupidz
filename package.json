@@ -1,0 +1,14 @@
+{
+  "name": "cupidz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An iOS flirting keyboard with a self-hostable AI reply service.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.mjs",
+    "test": "node --test"
+  }
+}

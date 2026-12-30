@@ -1,0 +1,8 @@
+.env
+.DS_Store
+node_modules/
+coverage/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+build/
