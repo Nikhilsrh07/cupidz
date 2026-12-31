@@ -38,7 +38,7 @@
     }
     button:disabled { opacity: .6; }
     .reply {
-      background: rgba(0,0,0,.25); border-radius: 12px; padding: 14px; margin-top: 10px;
+      background: #2563eb; color:#fff; border-radius:18px 18px 18px 4px; border-radius: 12px; padding: 14px; margin-top: 10px;
       line-height: 1.5; cursor: pointer;
     }
     .reply:active { background: rgba(0,0,0,.4); }
@@ -68,6 +68,7 @@
         <div>
           <label for="approach">Approach</label>
           <select id="approach">
+            <option value="Friendly">😊 Friendly</option>
             <option value="Playful">Playful</option>
             <option value="Warm">Warm</option>
             <option value="Confident">Confident</option>
@@ -75,6 +76,9 @@
           </select>
         </div>
       </div>
+
+      <label for="instruction">✏️ Custom instruction (optional)</label>
+      <input id="instruction" placeholder="keep it short and make her laugh">
 
       <label for="shot">Screenshot photo</label>
       <input id="shot" type="file" accept="image/*">
@@ -95,6 +99,7 @@
       except this Cupidz backend. The iOS keyboard app uses the same token.</p>
 
       <button id="go">Get ideas ✨</button>
+      <button id="more" style="display:none;background:rgba(255,255,255,.25);color:#fff">Generate more</button>
       <div id="results"></div>
       <p class="hint" id="msg"></p>
     </div>
@@ -106,6 +111,7 @@
   <script>
     const $ = (id) => document.getElementById(id);
     const styles = {
+      Friendly: { flirtiness: 5, humor: 7, formality: 3 },
       Playful: { flirtiness: 6, humor: 8, formality: 3 },
       Warm: { flirtiness: 4, humor: 4, formality: 5 },
       Confident: { flirtiness: 8, humor: 5, formality: 4 },
@@ -121,6 +127,7 @@
       $('status').style.background = '#dc2626';
     });
 
+    $('more').addEventListener('click', () => $('go').click());
     $('shot').addEventListener('change', async () => {
       const file = $('shot').files && $('shot').files[0];
       if (!file) return;
@@ -158,7 +165,7 @@
           body: JSON.stringify({
             mode: $('mode').value,
             context,
-            approach: { name, ...styles[name] },
+            approach: { name, instructions: $('instruction').value.trim(), ...styles[name] },
             aboutMe: { details: $('about').value.trim() },
           }),
         });
@@ -175,6 +182,7 @@
           });
           $('results').appendChild(div);
         }
+        $('more').style.display = (data.replies || []).length ? 'block' : 'none';
         if (!(data.replies || []).length) $('msg').textContent = 'No suggestions returned — try again.';
       } catch (err) {
         $('msg').textContent = 'Could not generate: ' + err.message;

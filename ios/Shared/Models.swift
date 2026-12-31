@@ -39,6 +39,12 @@ struct Approach: Codable, Identifiable, Equatable {
 
     static let defaults: [Approach] = [
         Approach(
+            id: UUID(uuidString: "C001D001-0000-4000-8000-000000000000") ?? UUID(),
+            name: "Friendly",
+            instructions: "Warm and easygoing. Keep it short and make her laugh.",
+            flirtiness: 5, humor: 7, formality: 3
+        ),
+        Approach(
             id: UUID(uuidString: "C001D001-0000-4000-8000-000000000001") ?? UUID(),
             name: "Playful",
             instructions: "Light teasing and wordplay. Keep it upbeat and easy to answer.",

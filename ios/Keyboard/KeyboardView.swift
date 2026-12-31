@@ -38,6 +38,7 @@ struct KeyboardView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var isUppercase = false
+    @State private var customInstruction = ""
     @State private var isNumberLayout = false
 
     private var selectedApproach: Approach? {
@@ -47,6 +48,20 @@ struct KeyboardView: View {
     var body: some View {
         VStack(spacing: 6) {
             ideaBar
+            HStack(spacing: 6) {
+                Image(systemName: "pencil")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                TextField("keep it short and make her laugh", text: $customInstruction)
+                    .font(.caption)
+                    .textFieldStyle(.roundedBorder)
+                if !customInstruction.isEmpty {
+                    Button { customInstruction = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(height: 30)
             screenshotBar
             if let errorMessage {
                 Text(errorMessage)
@@ -131,7 +146,7 @@ struct KeyboardView: View {
                     if isLoading {
                         ProgressView().controlSize(.mini)
                     }
-                    Text(isLoading ? "Thinking…" : "Get ideas")
+                    Text(isLoading ? "Thinking…" : (suggestions.isEmpty ? "Get ideas" : "Generate more"))
                         .font(.caption.weight(.semibold))
                 }
             }
@@ -208,28 +223,26 @@ struct KeyboardView: View {
     }
 
     private var suggestionBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(suggestions.enumerated()), id: \.offset) { _, suggestion in
-                    Button {
-                        let preceding = contextBefore()
-                        let separator = preceding.isEmpty || preceding.last?.isWhitespace == true ? "" : " "
-                        insertText(separator + suggestion)
-                        SharedSettings.recordInsertion()
-                    } label: {
-                        Text(suggestion)
-                            .font(.caption)
-                            .lineLimit(3)
-                            .multilineTextAlignment(.leading)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
+        VStack(spacing: 6) {
+            ForEach(Array(suggestions.enumerated()), id: \.offset) { _, suggestion in
+                Button {
+                    let preceding = contextBefore()
+                    let separator = preceding.isEmpty || preceding.last?.isWhitespace == true ? "" : " "
+                    insertText(separator + suggestion)
+                    SharedSettings.recordInsertion()
+                } label: {
+                    Text(suggestion)
+                        .font(.caption)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 16))
                 }
+                .buttonStyle(.plain)
             }
         }
-        .frame(height: 46)
     }
 
     // MARK: - Keys (native iPhone keyboard look, adapts to light/dark)
@@ -323,6 +336,11 @@ struct KeyboardView: View {
         }
         errorMessage = nil
         isLoading = true
+        var approach = approach
+        let instruction = customInstruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !instruction.isEmpty {
+            approach.instructions = instruction
+        }
 
         let context: String
         if case .ready(let screenshotText) = screenshotState {
