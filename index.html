@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cupidz — AI Dating Replies</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#7c3aed">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
@@ -72,6 +76,13 @@
         </div>
       </div>
 
+      <label for="shot">Screenshot photo</label>
+      <input id="shot" type="file" accept="image/*">
+      <p class="hint">Pick a screenshot of the profile/chat — text is read on this
+      device (OCR in your browser), filled below, and only that text is sent to
+      generate replies. The photo itself is never uploaded.</p>
+      <img id="shotPreview" alt="" style="display:none;width:100%;border-radius:12px;margin-top:10px">
+
       <label for="context">Profile / conversation context</label>
       <textarea id="context" placeholder="Paste her profile bio or your chat so far…"></textarea>
 
@@ -108,6 +119,24 @@
     }).catch(() => {
       $('status').textContent = 'API unreachable';
       $('status').style.background = '#dc2626';
+    });
+
+    $('shot').addEventListener('change', async () => {
+      const file = $('shot').files && $('shot').files[0];
+      if (!file) return;
+      $('shotPreview').src = URL.createObjectURL(file);
+      $('shotPreview').style.display = 'block';
+      $('msg').textContent = 'Reading screenshot text on this device…';
+      try {
+        if (!window.Tesseract) throw new Error('OCR library did not load');
+        const { data } = await Tesseract.recognize(file, 'eng');
+        const text = (data.text || '').trim();
+        if (!text) throw new Error('no readable text found');
+        $('context').value = text;
+        $('msg').textContent = 'Screenshot text loaded ✓ Review it, then tap Get ideas.';
+      } catch (err) {
+        $('msg').textContent = 'Could not read that screenshot (' + err.message + '). Paste the text manually below.';
+      }
     });
 
     $('go').addEventListener('click', async () => {

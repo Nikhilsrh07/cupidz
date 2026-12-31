@@ -1,0 +1,12 @@
+{
+  "name": "Cupidz",
+  "short_name": "Cupidz",
+  "description": "AI dating openers and replies from a screenshot",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#7c3aed",
+  "theme_color": "#7c3aed",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
