@@ -3,25 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cupidz API</title>
+  <title>Cupidz — AI Dating Replies</title>
   <style>
     :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      margin: 0; min-height: 100vh;
       background: linear-gradient(135deg, #ff5c8a, #7c3aed); color: #fff;
-      padding: 24px; box-sizing: border-box;
+      padding: 20px;
     }
-    main {
-      max-width: 520px; width: 100%; background: rgba(255,255,255,.12);
-      border: 1px solid rgba(255,255,255,.35); border-radius: 20px;
-      padding: 32px; backdrop-filter: blur(8px);
+    main { max-width: 640px; margin: 0 auto; }
+    h1 { margin: 8px 0 4px; font-size: 38px; }
+    .sub { opacity: .92; margin: 0 0 18px; line-height: 1.5; }
+    .card {
+      background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.35);
+      border-radius: 18px; padding: 18px; backdrop-filter: blur(8px); margin-bottom: 14px;
     }
-    h1 { margin: 0 0 8px; font-size: 40px; }
-    p { line-height: 1.55; margin: 10px 0; }
-    code { background: rgba(0,0,0,.25); padding: 2px 7px; border-radius: 6px; }
-    .status { display: inline-block; background: #16a34a; color: #fff;
-      padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+    label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 14px; }
+    textarea, input, select {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.4);
+      background: rgba(0,0,0,.22); color: #fff; font-size: 16px;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    button {
+      width: 100%; padding: 14px; border: 0; border-radius: 12px; margin-top: 16px;
+      background: #fff; color: #7c3aed; font-size: 17px; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { opacity: .6; }
+    .reply {
+      background: rgba(0,0,0,.25); border-radius: 12px; padding: 14px; margin-top: 10px;
+      line-height: 1.5; cursor: pointer;
+    }
+    .reply:active { background: rgba(0,0,0,.4); }
+    .hint { font-size: 13px; opacity: .85; margin-top: 8px; line-height: 1.45; }
+    .status { display: inline-block; background: #16a34a; padding: 4px 12px;
+      border-radius: 999px; font-weight: 600; font-size: 13px; }
     a { color: #fff; }
   </style>
 </head>
@@ -29,25 +48,112 @@
   <main>
     <span class="status" id="status">Checking API…</span>
     <h1>💘 Cupidz</h1>
-    <p>This is the backend for the Cupidz AI dating keyboard. The keyboard
-    app talks to this server to generate openers and replies — there is
-    nothing to do on this page.</p>
-    <p>Endpoints: <code>GET /health</code> · <code>POST /api/replies</code>
-    (token required)</p>
-    <p>In the Cupidz app, set the backend URL to this domain and paste your
-    access token in Settings.</p>
+    <p class="sub">Paste a dating profile or conversation, pick a style, and get
+    openers or replies. Tap a suggestion to copy it. Works right here in the
+    browser — no install needed.</p>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="mode">Mode</label>
+          <select id="mode">
+            <option value="opener">Opener</option>
+            <option value="reply">Reply</option>
+          </select>
+        </div>
+        <div>
+          <label for="approach">Approach</label>
+          <select id="approach">
+            <option value="Playful">Playful</option>
+            <option value="Warm">Warm</option>
+            <option value="Confident">Confident</option>
+            <option value="Witty">Witty</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="context">Profile / conversation context</label>
+      <textarea id="context" placeholder="Paste her profile bio or your chat so far…"></textarea>
+
+      <label for="about">About you (optional)</label>
+      <input id="about" placeholder="e.g. DevOps engineer in Ohio, into hiking and coffee">
+
+      <label for="token">Access token</label>
+      <input id="token" type="password" placeholder="Paste your Cupidz access token" autocomplete="off">
+      <p class="hint">Saved only in this browser (localStorage), never sent anywhere
+      except this Cupidz backend. The iOS keyboard app uses the same token.</p>
+
+      <button id="go">Get ideas ✨</button>
+      <div id="results"></div>
+      <p class="hint" id="msg"></p>
+    </div>
+
+    <p class="hint">Run it yourself: <code>git clone https://github.com/Nikhilsrh07/cupidz</code>,
+    then <code>npm start</code> — see the README for local + iPhone setup.</p>
   </main>
+
   <script>
-    fetch('/health')
-      .then((r) => r.json())
-      .then((d) => {
-        document.getElementById('status').textContent =
-          d.status === 'ok' ? '● API online' : 'API status unknown';
-      })
-      .catch(() => {
-        document.getElementById('status').textContent = 'API unreachable';
-        document.getElementById('status').style.background = '#dc2626';
-      });
+    const $ = (id) => document.getElementById(id);
+    const styles = {
+      Playful: { flirtiness: 6, humor: 8, formality: 3 },
+      Warm: { flirtiness: 4, humor: 4, formality: 5 },
+      Confident: { flirtiness: 8, humor: 5, formality: 4 },
+      Witty: { flirtiness: 6, humor: 10, formality: 3 },
+    };
+    $('token').value = localStorage.getItem('cupidz-token') || '';
+    $('about').value = localStorage.getItem('cupidz-about') || '';
+
+    fetch('/health').then((r) => r.json()).then((d) => {
+      $('status').textContent = d.status === 'ok' ? '● API online' : 'API status unknown';
+    }).catch(() => {
+      $('status').textContent = 'API unreachable';
+      $('status').style.background = '#dc2626';
+    });
+
+    $('go').addEventListener('click', async () => {
+      const token = $('token').value.trim();
+      const context = $('context').value.trim();
+      $('msg').textContent = '';
+      $('results').innerHTML = '';
+      if (!token) { $('msg').textContent = 'Enter your access token first.'; return; }
+      if (!context) { $('msg').textContent = 'Paste some context first.'; return; }
+      localStorage.setItem('cupidz-token', token);
+      localStorage.setItem('cupidz-about', $('about').value.trim());
+      $('go').disabled = true;
+      $('go').textContent = 'Thinking…';
+      try {
+        const name = $('approach').value;
+        const res = await fetch('/api/replies', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+          body: JSON.stringify({
+            mode: $('mode').value,
+            context,
+            approach: { name, ...styles[name] },
+            aboutMe: { details: $('about').value.trim() },
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        for (const reply of data.replies || []) {
+          const div = document.createElement('div');
+          div.className = 'reply';
+          div.textContent = reply;
+          div.title = 'Tap to copy';
+          div.addEventListener('click', async () => {
+            await navigator.clipboard.writeText(reply).catch(() => {});
+            $('msg').textContent = 'Copied ✓';
+          });
+          $('results').appendChild(div);
+        }
+        if (!(data.replies || []).length) $('msg').textContent = 'No suggestions returned — try again.';
+      } catch (err) {
+        $('msg').textContent = 'Could not generate: ' + err.message;
+      } finally {
+        $('go').disabled = false;
+        $('go').textContent = 'Get ideas ✨';
+      }
+    });
   </script>
 </body>
 </html>

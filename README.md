@@ -8,6 +8,27 @@ it found, tap **Get ideas**, then tap a suggestion to insert it.
 Cupidz is an original app. It is not affiliated with any other dating-keyboard
 product.
 
+## Quick start
+
+**Use it now (no install):** open https://cupidz.vercel.app, paste a profile
+or conversation, enter your access token, and tap **Get ideas**. Tap a
+suggestion to copy it.
+
+**Run locally:**
+
+```sh
+git clone https://github.com/Nikhilsrh07/cupidz.git
+cd cupidz
+cp .env.example .env   # set CUPIDZ_API_TOKEN and AI_API_KEY (free Groq key)
+npm start              # http://localhost:3000  (web app + API)
+```
+
+Or with Docker: `docker compose up --build`.
+
+**Install on iPhone:** see "Build and install the iOS app" below — it needs a
+Mac with Xcode for signing; the keyboard then talks to your backend
+(default: https://cupidz.vercel.app).
+
 ## Features
 
 - **Approaches** — named, reusable styles (Playful, Warm, Confident, and Witty

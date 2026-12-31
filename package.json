@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "dev": "node --env-file-if-exists=.env src/index.mjs"
   }
 }
