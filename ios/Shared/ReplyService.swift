@@ -9,7 +9,7 @@ enum ReplyServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingSettings:
-            return "Open Cupidz and save your backend URL and access token first."
+            return "Open Cupidz and save your backend URL first."
         case .invalidURL:
             return "The saved backend URL is invalid."
         case .invalidResponse:
@@ -37,7 +37,7 @@ private struct AboutMePayload: Encodable {
 }
 
 private struct ReplyRequest: Encodable {
-    let context: String
+    let screenshotText: String
     let tone: String?
     let mode: String
     let approach: ApproachPayload?
@@ -59,11 +59,10 @@ enum ReplyService {
         approach: Approach?,
         aboutMe: AboutMe,
         length: ReplyLengthSettings,
-        context: String
+        screenshotText: String
     ) async throws -> [String] {
         let baseURL = SharedSettings.value(for: .backendURL)
-        let token = SharedSettings.value(for: .apiToken)
-        guard !baseURL.isEmpty, !token.isEmpty else {
+        guard !baseURL.isEmpty else {
             throw ReplyServiceError.missingSettings
         }
         guard let url = URL(string: "\(baseURL)/api/replies") else {
@@ -72,7 +71,7 @@ enum ReplyService {
 
         let clamped = length.clamped
         let payload = ReplyRequest(
-            context: String(context.prefix(4000)),
+            screenshotText: String(screenshotText.prefix(4000)),
             tone: approach.flatMap { legacyTones.contains($0.name) ? $0.name : nil },
             mode: mode.rawValue,
             approach: approach.map {
@@ -99,7 +98,6 @@ enum ReplyService {
         request.httpMethod = "POST"
         request.timeoutInterval = 25
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONEncoder().encode(payload)
 
         let (data, response) = try await URLSession.shared.data(for: request)

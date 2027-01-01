@@ -27,7 +27,6 @@ struct KeyboardView: View {
     let insertText: (String) -> Void
     let deleteBackward: () -> Void
     let nextKeyboard: () -> Void
-    let contextBefore: () -> String
     let hasFullAccess: Bool
 
     @State private var approaches: [Approach] = SharedSettings.loadApproaches().filter(\.isEnabled)
@@ -38,7 +37,10 @@ struct KeyboardView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var isUppercase = false
+    @State private var properEnglish = true
+    @State private var shouldCapitalizeNext = true
     @State private var customInstruction = ""
+    @State private var isApproachExpanded = false
     @State private var isNumberLayout = false
 
     private var selectedApproach: Approach? {
@@ -47,22 +49,10 @@ struct KeyboardView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ideaBar
-            HStack(spacing: 6) {
-                Image(systemName: "pencil")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                TextField("keep it short and make her laugh", text: $customInstruction)
-                    .font(.caption)
-                    .textFieldStyle(.roundedBorder)
-                if !customInstruction.isEmpty {
-                    Button { customInstruction = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(height: 30)
+            toolbar
+            screenshotHeading
             screenshotBar
+            approachDisclosure
             if let errorMessage {
                 Text(errorMessage)
                     .font(.caption2)
@@ -100,93 +90,190 @@ struct KeyboardView: View {
         .onAppear(perform: reloadApproaches)
     }
 
-    // MARK: - Top bars
-
-    private var ideaBar: some View {
-        HStack(spacing: 8) {
-            Menu {
-                if approaches.isEmpty {
-                    Text("No approaches enabled")
-                }
-                ForEach(approaches) { approach in
-                    Button {
-                        selectedApproachID = approach.id
-                        SharedSettings.selectedApproachID = approach.id
-                    } label: {
-                        if approach.id == selectedApproach?.id {
-                            Label(approach.name, systemImage: "checkmark")
-                        } else {
-                            Text(approach.name)
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "wand.and.stars")
-                    Text(selectedApproach?.name ?? "Approach")
-                        .lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption2)
-                }
-                .font(.caption.weight(.semibold))
+    private var toolbar: some View {
+        HStack(spacing: 6) {
+            toolbarChip(
+                isUppercase ? "🔠 Uppercase" : "🔡 Uppercase",
+                isSelected: isUppercase
+            ) {
+                isUppercase.toggle()
             }
-
-            Picker("Mode", selection: $mode) {
-                ForEach(ReplyMode.allCases) { option in
-                    Text(option.label).tag(option)
-                }
+            toolbarChip(
+                properEnglish ? "🎩 Proper English" : "Aa Proper English",
+                isSelected: properEnglish
+            ) {
+                properEnglish.toggle()
             }
-            .pickerStyle(.segmented)
-            .frame(width: 150)
-
-            Spacer()
-
-            Button(action: generateIdeas) {
-                HStack(spacing: 4) {
-                    if isLoading {
-                        ProgressView().controlSize(.mini)
-                    }
-                    Text(isLoading ? "Thinking…" : (suggestions.isEmpty ? "Get ideas" : "Generate more"))
-                        .font(.caption.weight(.semibold))
-                }
-            }
-            .disabled(isLoading || selectedApproach == nil)
+            approachMenu
         }
-        .frame(height: 32)
+        .frame(height: 30)
+    }
+
+    private func toolbarChip(
+        _ title: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .background(
+                    isSelected ? Color.accentColor.opacity(0.2) : Color(uiColor: .tertiarySystemBackground),
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+    }
+
+    private var approachMenu: some View {
+        Menu {
+            if approaches.isEmpty {
+                Text("No approaches enabled")
+            }
+            ForEach(approaches) { approach in
+                Button {
+                    selectedApproachID = approach.id
+                    SharedSettings.selectedApproachID = approach.id
+                } label: {
+                    if approach.id == selectedApproach?.id {
+                        Label(approach.name, systemImage: "checkmark")
+                    } else {
+                        Text(approach.name)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text("😊")
+                Text(selectedApproach?.name ?? "Style")
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 10, weight: .semibold))
+            .frame(maxWidth: .infinity)
+            .frame(height: 28)
+            .background(Color(uiColor: .tertiarySystemBackground), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var screenshotHeading: some View {
+        VStack(spacing: 2) {
+            Text("Take a screenshot")
+                .font(.system(size: 15, weight: .semibold))
+            Text("Import a profile or chat screenshot to get reply ideas")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var screenshotBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button(action: loadLatestScreenshot) {
-                HStack(spacing: 4) {
+                HStack(spacing: 7) {
                     if screenshotState == .loading {
-                        ProgressView().controlSize(.mini)
+                        ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: "camera.viewfinder")
+                        Image(systemName: "rectangle.stack.badge.plus")
+                            .font(.system(size: 13, weight: .medium))
                     }
                     Text(screenshotButtonTitle)
-                        .font(.caption.weight(.medium))
+                        .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
             }
             .disabled(screenshotState == .loading)
-
-            Spacer()
+            .buttonStyle(.plain)
 
             if case .ready = screenshotState {
-                Button("Clear") { screenshotState = .idle }
-                    .font(.caption)
+                Button(action: generateIdeas) {
+                    if isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(suggestions.isEmpty ? "Get ideas" : "More")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                }
+                .disabled(isLoading)
+                .frame(minWidth: 62)
+
+                Button {
+                    screenshotState = .idle
+                    suggestions = []
+                    errorMessage = nil
+                    isLoading = false
+                    isApproachExpanded = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
             }
         }
-        .frame(height: 26)
+        .frame(height: 42)
     }
 
     private var screenshotButtonTitle: String {
-        switch screenshotState {
-        case .idle: return "Use latest screenshot"
-        case .loading: return "Reading screenshot…"
-        case .preview: return "Screenshot text found"
-        case .ready: return "Screenshot text ready ✓"
+        if case .loading = screenshotState { return "Reading screenshot…" }
+        if case .preview = screenshotState { return "Screenshot text found" }
+        if case .ready = screenshotState { return "Screenshot imported ✓" }
+        return "Import latest screenshot"
+    }
+
+    private var approachDisclosure: some View {
+        VStack(spacing: 6) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    isApproachExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "slider.horizontal.3")
+                    Text("Customize approach")
+                    Spacer()
+                    Image(systemName: isApproachExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+                .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+
+            if isApproachExpanded {
+                VStack(spacing: 6) {
+                    Picker("Mode", selection: $mode) {
+                        ForEach(ReplyMode.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    TextField("e.g. Keep it short and make them laugh", text: $customInstruction)
+                        .font(.caption)
+                        .textFieldStyle(.roundedBorder)
+                }
+                .padding(.horizontal, 4)
+            }
         }
     }
 
@@ -223,26 +310,27 @@ struct KeyboardView: View {
     }
 
     private var suggestionBar: some View {
-        VStack(spacing: 6) {
-            ForEach(Array(suggestions.enumerated()), id: \.offset) { _, suggestion in
-                Button {
-                    let preceding = contextBefore()
-                    let separator = preceding.isEmpty || preceding.last?.isWhitespace == true ? "" : " "
-                    insertText(separator + suggestion)
-                    SharedSettings.recordInsertion()
-                } label: {
-                    Text(suggestion)
-                        .font(.caption)
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 16))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(suggestions.enumerated()), id: \.offset) { _, suggestion in
+                    Button {
+                        insertText(suggestion)
+                        SharedSettings.recordInsertion()
+                    } label: {
+                        Text(suggestion)
+                            .font(.caption)
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                            .frame(width: 220, height: 42, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .background(Color.blue, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
+        .frame(height: 52)
     }
 
     // MARK: - Keys (native iPhone keyboard look, adapts to light/dark)
@@ -258,10 +346,15 @@ struct KeyboardView: View {
     private func keyRowContent(_ keys: [String]) -> some View {
         ForEach(keys, id: \.self) { key in
             keyButton(isUppercase ? key.uppercased() : key) {
-                insertText(isUppercase ? key.uppercased() : key)
-                isUppercase = false
+                insertKey(key)
             }
         }
+    }
+
+    private func insertKey(_ key: String) {
+        let shouldUppercase = isUppercase || (properEnglish && shouldCapitalizeNext)
+        insertText(shouldUppercase ? key.uppercased() : key)
+        shouldCapitalizeNext = properEnglish && [".", "!", "?"].contains(key)
     }
 
     private func keyButton(_ title: String, wide: Bool = false, action: @escaping () -> Void) -> some View {
@@ -313,6 +406,7 @@ struct KeyboardView: View {
 
     private func loadLatestScreenshot() {
         errorMessage = nil
+        suggestions = []
         screenshotState = .loading
         Task {
             do {
@@ -330,25 +424,29 @@ struct KeyboardView: View {
             errorMessage = "Enable at least one approach in the Cupidz app."
             return
         }
+        guard case .ready(let screenshotText) = screenshotState else {
+            errorMessage = "Take a screenshot, tap “Use latest screenshot”, then confirm its text before generating ideas."
+            return
+        }
         guard hasFullAccess else {
             errorMessage = ScreenshotOCRError.fullAccessRequired.localizedDescription
             return
         }
         errorMessage = nil
+        suggestions = []
         isLoading = true
         var approach = approach
         let instruction = customInstruction.trimmingCharacters(in: .whitespacesAndNewlines)
         if !instruction.isEmpty {
             approach.instructions = instruction
         }
-
-        let context: String
-        if case .ready(let screenshotText) = screenshotState {
-            context = screenshotText
-        } else if SharedSettings.includeNearbyContext {
-            context = String(contextBefore().suffix(4000))
-        } else {
-            context = ""
+        if properEnglish {
+            approach.instructions = [
+                approach.instructions,
+                "Use standard spelling, grammar, capitalization, and natural punctuation.",
+            ]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
         }
 
         Task {
@@ -359,7 +457,7 @@ struct KeyboardView: View {
                     approach: approach,
                     aboutMe: SharedSettings.loadAboutMe(),
                     length: SharedSettings.loadReplyLength(),
-                    context: context
+                    screenshotText: screenshotText
                 )
                 SharedSettings.recordGeneration()
             } catch {

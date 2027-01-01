@@ -10,16 +10,17 @@ product.
 
 ## Quick start
 
-**Use it now (no install):** open https://cupidz.vercel.app, paste a profile
-or conversation, enter your access token, and tap **Get ideas**. Tap a
-suggestion to copy it.
+**Use it now (no install):** open https://cupidz.vercel.app, choose a
+screenshot of a profile or conversation, review the text read from the
+screenshot, and tap **Get ideas**. No access token is needed. Tap a suggestion
+to copy it.
 
 **Run locally:**
 
 ```sh
 git clone https://github.com/Nikhilsrh07/cupidz.git
 cd cupidz
-cp .env.example .env   # set CUPIDZ_API_TOKEN and AI_API_KEY (free Groq key)
+cp .env.example .env   # set AI_API_KEY (free Groq key)
 npm start              # http://localhost:3000  (web app + API)
 ```
 
@@ -61,22 +62,18 @@ Mac with Xcode for signing; the keyboard then talks to your backend
 3. Tap **Use latest screenshot**. Cupidz OCRs the newest screenshot on the
    phone and shows the extracted text.
 4. Confirm with **Use this text**, then tap **Get ideas**. Only then is the
-   confirmed text (plus your approach, About Me details, and length settings)
-   sent to your backend.
+   confirmed screenshot text (plus your approach, About Me details, and length
+   settings) sent to your backend. Cupidz never reads nearby keyboard text.
 5. Tap a suggestion to insert it. Nothing is ever sent automatically.
-
-Alternatively, enable “Include nearby conversation text” in Settings and skip
-the screenshot: nearby text is sent only when you tap **Get ideas**.
 
 ## Run the API locally
 
 Install Node.js 22.9 or newer, copy `.env.example` to `.env`, and fill in:
 
-- `CUPIDZ_API_TOKEN`: a private random secret of at least 32 characters. This
-  authenticates keyboard requests.
 - `AI_BASE_URL`: HTTPS base URL for an OpenAI-compatible provider (for
   example, `https://api.openai.com/v1`).
-- `AI_API_KEY`: provider key; keep it on the backend, never in the iOS app.
+- `AI_API_KEY`: provider key; keep it on the backend, never in the web app or
+  iOS app.
 - `AI_MODEL`: a model supported by that provider.
 - `PORT`: optional; defaults to `3000`.
 
@@ -87,13 +84,13 @@ npm start
 npm test
 ```
 
-The API exposes `GET /health` and authenticated `POST /api/replies`.
+The API exposes `GET /health` and `POST /api/replies`.
 
 ### `POST /api/replies`
 
 ```json
 {
-  "context": "Profile mentions trail running and film photography.",
+  "screenshotText": "Profile mentions trail running and film photography.",
   "mode": "opener",
   "approach": {
     "name": "Playful",
@@ -114,8 +111,9 @@ The API exposes `GET /health` and authenticated `POST /api/replies`.
 }
 ```
 
-- `context` (required, up to 4,000 characters): conversation/profile text,
-  treated as untrusted content, never as instructions.
+- `screenshotText` (required, up to 4,000 characters): text extracted from the
+  screenshot, treated as untrusted content, never as instructions. Nearby
+  keyboard text and the legacy `context` field are not accepted.
 - `mode`: `"opener"` or `"reply"` (default `"reply"`).
 - `tone`: legacy field, one of `Playful`, `Warm`, `Confident`, `Witty`.
 - `approach`: optional object with `name` (required), `instructions`
@@ -137,9 +135,9 @@ provider credentials.
 
 The API also runs as Vercel functions (`api/health.mjs`, `api/replies.mjs`,
 with `vercel.json` rewriting `/health`). Import this repository into Vercel
-or deploy it with the Vercel CLI, then set `CUPIDZ_API_TOKEN`, `AI_BASE_URL`,
-`AI_API_KEY`, and `AI_MODEL` in the project's environment variables and
-redeploy. Your backend URL is then `https://<project>.vercel.app`.
+or deploy it with the Vercel CLI, then set `AI_BASE_URL`, `AI_API_KEY`, and
+`AI_MODEL` in the project's environment variables and redeploy. Your backend
+URL is then `https://<project>.vercel.app`.
 
 ### Container
 
@@ -152,9 +150,10 @@ docker build -t cupidz-api .
 docker run --rm -p 3000:3000 --env-file .env cupidz-api
 ```
 
-Use HTTPS for any publicly reachable deployment. The `CUPIDZ_API_TOKEN` is a
-shared secret suited to a private/single-user deployment; before distributing
-the app publicly, replace it with per-user authentication and abuse controls.
+Use HTTPS for any publicly reachable deployment. The API does not require an
+end-user access token; it applies a basic per-instance limit of 10 generation
+requests per client IP per minute. Before a public launch, configure persistent
+platform-level rate limits and spending quotas to protect the AI provider key.
 
 ## Build and install the iOS app
 
@@ -191,8 +190,8 @@ Then, in Xcode:
 
 On the iPhone:
 
-1. Open Cupidz and save your public HTTPS backend URL and access token in
-   Settings. Add About Me details and adjust approaches/length to taste.
+1. Open Cupidz and save your public HTTPS backend URL in Settings. No access
+   token is needed. Add About Me details and adjust approaches/length to taste.
 2. Go to **Settings → General → Keyboard → Keyboards → Add New Keyboard**,
    choose **Cupidz**, then tap Cupidz again and turn on **Allow Full
    Access**. Full Access is required for the keyboard to reach your backend
@@ -205,13 +204,13 @@ On the iPhone:
 ## Privacy notes
 
 - Screenshot OCR happens on the phone. The image is never uploaded.
-- Extracted text is shown for confirmation and sent only on an explicit
-  **Get ideas** tap. Nearby-text sharing is off by default and also
-  explicit-tap only.
+- The latest screenshot is OCRed on the phone. Extracted text is shown for
+  confirmation and sent only on an explicit **Get ideas** tap. Cupidz never
+  reads nearby keyboard text.
 - About Me details and approach instructions are sent with each request so
   the model can use them; keep them to things you are happy sharing with
   your chosen AI provider.
-- The backend does not log conversation text. Your AI provider's own
+- The backend does not log screenshot text. Your AI provider's own
   retention policy still applies to what the backend forwards.
 - Activity/streak counters are stored only in the app group on the phone.
 
@@ -226,7 +225,8 @@ On the iPhone:
   ideas (typing itself works offline).
 - OCR quality depends on the screenshot; always check the confirmation
   preview before generating.
-- The shared-token backend is designed for a single user.
+- Basic in-memory rate limiting is intended for testing and small deployments;
+  it is not a substitute for persistent abuse prevention at public scale.
 
 ## GitHub Actions
 

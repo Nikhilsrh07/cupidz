@@ -5,6 +5,7 @@ WORKDIR /app
 
 COPY package.json ./
 COPY src ./src
+COPY index.html manifest.json icon.svg ./
 
 USER node
 EXPOSE 3000

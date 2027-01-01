@@ -52,9 +52,9 @@
   <main>
     <span class="status" id="status">Checking API…</span>
     <h1>💘 Cupidz</h1>
-    <p class="sub">Paste a dating profile or conversation, pick a style, and get
-    openers or replies. Tap a suggestion to copy it. Works right here in the
-    browser — no install needed.</p>
+    <p class="sub">Choose a screenshot of a dating profile or conversation,
+    confirm its extracted text, and get openers or replies. Tap a suggestion to
+    copy it. Works right here in the browser — no install needed.</p>
 
     <div class="card">
       <div class="row">
@@ -82,23 +82,21 @@
 
       <label for="shot">Screenshot photo</label>
       <input id="shot" type="file" accept="image/*">
-      <p class="hint">Pick a screenshot of the profile/chat — text is read on this
-      device (OCR in your browser), filled below, and only that text is sent to
-      generate replies. The photo itself is never uploaded.</p>
+      <p class="hint">Text is read on this device, shown below for review, and
+      sent only after you tap Get ideas. The photo itself is never uploaded.
+      Cupidz does not read nearby conversation text.</p>
       <img id="shotPreview" alt="" style="display:none;width:100%;border-radius:12px;margin-top:10px">
 
-      <label for="context">Profile / conversation context</label>
-      <textarea id="context" placeholder="Paste her profile bio or your chat so far…"></textarea>
+      <label for="screenshotText">Text found in screenshot</label>
+      <textarea id="screenshotText" placeholder="Choose a screenshot to read its text…" readonly></textarea>
 
       <label for="about">About you (optional)</label>
       <input id="about" placeholder="e.g. DevOps engineer in Ohio, into hiking and coffee">
 
-      <label for="token">Access token</label>
-      <input id="token" type="password" placeholder="Paste your Cupidz access token" autocomplete="off">
-      <p class="hint">Saved only in this browser (localStorage), never sent anywhere
-      except this Cupidz backend. The iOS keyboard app uses the same token.</p>
+      <p class="hint">No access token needed. Requests are rate-limited. Your
+      screenshot stays on this device; only its extracted text is sent for ideas.</p>
 
-      <button id="go">Get ideas ✨</button>
+      <button id="go" disabled>Get ideas ✨</button>
       <button id="more" style="display:none;background:rgba(255,255,255,.25);color:#fff">Generate more</button>
       <div id="results"></div>
       <p class="hint" id="msg"></p>
@@ -117,8 +115,10 @@
       Confident: { flirtiness: 8, humor: 5, formality: 4 },
       Witty: { flirtiness: 6, humor: 10, formality: 3 },
     };
-    $('token').value = localStorage.getItem('cupidz-token') || '';
     $('about').value = localStorage.getItem('cupidz-about') || '';
+    let screenshotReady = false;
+    let screenshotPreviewURL = '';
+    let screenshotReadGeneration = 0;
 
     fetch('/health').then((r) => r.json()).then((d) => {
       $('status').textContent = d.status === 'ok' ? '● API online' : 'API status unknown';
@@ -129,9 +129,30 @@
 
     $('more').addEventListener('click', () => $('go').click());
     $('shot').addEventListener('change', async () => {
+      const readGeneration = ++screenshotReadGeneration;
       const file = $('shot').files && $('shot').files[0];
-      if (!file) return;
-      $('shotPreview').src = URL.createObjectURL(file);
+      screenshotReady = false;
+      $('screenshotText').value = '';
+      $('results').replaceChildren();
+      $('more').style.display = 'none';
+      $('go').disabled = true;
+      if (screenshotPreviewURL) URL.revokeObjectURL(screenshotPreviewURL);
+      if (!file) {
+        $('shotPreview').removeAttribute('src');
+        $('shotPreview').style.display = 'none';
+        screenshotPreviewURL = '';
+        $('msg').textContent = '';
+        return;
+      }
+      if (!file.type.startsWith('image/')) {
+        $('shotPreview').removeAttribute('src');
+        $('shotPreview').style.display = 'none';
+        screenshotPreviewURL = '';
+        $('msg').textContent = 'Choose an image screenshot.';
+        return;
+      }
+      screenshotPreviewURL = URL.createObjectURL(file);
+      $('shotPreview').src = screenshotPreviewURL;
       $('shotPreview').style.display = 'block';
       $('msg').textContent = 'Reading screenshot text on this device…';
       try {
@@ -139,21 +160,25 @@
         const { data } = await Tesseract.recognize(file, 'eng');
         const text = (data.text || '').trim();
         if (!text) throw new Error('no readable text found');
-        $('context').value = text;
+        if (readGeneration !== screenshotReadGeneration) return;
+        $('screenshotText').value = text.slice(0, 4000);
+        screenshotReady = true;
+        $('go').disabled = false;
         $('msg').textContent = 'Screenshot text loaded ✓ Review it, then tap Get ideas.';
       } catch (err) {
-        $('msg').textContent = 'Could not read that screenshot (' + err.message + '). Paste the text manually below.';
+        if (readGeneration !== screenshotReadGeneration) return;
+        $('msg').textContent = 'Could not read that screenshot (' + err.message + '). Choose a clearer screenshot and try again.';
       }
     });
 
     $('go').addEventListener('click', async () => {
-      const token = $('token').value.trim();
-      const context = $('context').value.trim();
+      const screenshotText = $('screenshotText').value.trim();
       $('msg').textContent = '';
       $('results').innerHTML = '';
-      if (!token) { $('msg').textContent = 'Enter your access token first.'; return; }
-      if (!context) { $('msg').textContent = 'Paste some context first.'; return; }
-      localStorage.setItem('cupidz-token', token);
+      if (!screenshotReady || !screenshotText) {
+        $('msg').textContent = 'Choose a screenshot and wait for its text to be read first.';
+        return;
+      }
       localStorage.setItem('cupidz-about', $('about').value.trim());
       $('go').disabled = true;
       $('go').textContent = 'Thinking…';
@@ -161,10 +186,10 @@
         const name = $('approach').value;
         const res = await fetch('/api/replies', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             mode: $('mode').value,
-            context,
+            screenshotText,
             approach: { name, instructions: $('instruction').value.trim(), ...styles[name] },
             aboutMe: { details: $('about').value.trim() },
           }),

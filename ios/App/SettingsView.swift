@@ -2,8 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @State private var backendURL = SharedSettings.value(for: .backendURL)
-    @State private var apiToken = SharedSettings.value(for: .apiToken)
-    @State private var includeContext = SharedSettings.includeNearbyContext
     @State private var length = SharedSettings.loadReplyLength()
     @State private var statusMessage: String?
 
@@ -15,10 +13,10 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
-                    SecureField("Backend access token", text: $apiToken)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
                     Button("Save settings", action: saveSettings)
+                    Text("No access token is needed. AI provider credentials stay on the backend.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     if let statusMessage {
                         Text(statusMessage)
                             .font(.footnote)
@@ -37,11 +35,7 @@ struct SettingsView: View {
                 }
 
                 Section("Privacy") {
-                    Toggle("Include nearby conversation text when I ask for ideas", isOn: $includeContext)
-                        .onChange(of: includeContext) { newValue in
-                            try? SharedSettings.save([.includeContext: newValue ? "true" : "false"])
-                        }
-                    Text("When off, Cupidz sends no nearby text. Screenshot text is separate: it is read on this phone, shown to you for confirmation, and sent only when you tap “Get ideas”. The screenshot image itself is never sent. Suggestions are never sent automatically.")
+                    Text("Cupidz never reads nearby conversation text. It reads the latest screenshot on this phone, shows the extracted text for confirmation, and sends only that text when you tap “Get ideas”. The screenshot image itself is never sent. Suggestions are never sent automatically.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -56,8 +50,6 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .onAppear {
                 backendURL = SharedSettings.value(for: .backendURL)
-                apiToken = SharedSettings.value(for: .apiToken)
-                includeContext = SharedSettings.includeNearbyContext
                 length = SharedSettings.loadReplyLength()
             }
         }
@@ -81,15 +73,9 @@ struct SettingsView: View {
             statusMessage = "Enter a valid HTTPS URL (HTTP is allowed only for localhost)."
             return
         }
-        guard apiToken.count >= 32 else {
-            statusMessage = "Enter the backend access token (at least 32 characters)."
-            return
-        }
         do {
             try SharedSettings.save([
                 .backendURL: normalizedURL,
-                .apiToken: apiToken,
-                .includeContext: includeContext ? "true" : "false",
             ])
             saveLength()
             statusMessage = "Settings saved."

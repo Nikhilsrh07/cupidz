@@ -27,13 +27,13 @@ struct HomeView: View {
             List {
                 if !onboardingDone {
                     Section("Welcome to Cupidz") {
-                        Text("Cupidz is a keyboard that drafts playful openers and replies in your style. Set it up once, then use it inside any dating or messaging app.")
+                        Text("Cupidz is a keyboard that drafts playful openers and replies from text in your screenshot. Set it up once, then use it inside any dating or messaging app.")
                             .font(.subheadline)
-                        setupStep(1, "Connect your reply service", "In Settings, save your backend URL and access token.")
+                        setupStep(1, "Connect your reply service", "In Settings, save your backend URL. No access token is needed.")
                         setupStep(2, "Add the keyboard", "iPhone Settings → General → Keyboard → Keyboards → Add New Keyboard → Cupidz.")
                         setupStep(3, "Allow Full Access", "Tap Cupidz in that list and turn on Allow Full Access so it can reach your backend and read your latest screenshot when you ask.")
                         setupStep(4, "Make it yours", "Pick an approach, add a few About Me details, and set your reply length.")
-                        setupStep(5, "Use it anywhere", "Screenshot a profile or chat, switch to the Cupidz keyboard, tap “Use latest screenshot”, check the text it found, then tap “Get ideas” and tap a suggestion to insert it.")
+                        setupStep(5, "Use it anywhere", "Screenshot a profile or chat, switch to the Cupidz keyboard, tap “Use latest screenshot”, confirm the text it found, then tap “Get ideas” and tap a suggestion to insert it.")
                         Button("I've finished setup") {
                             SharedSettings.hasCompletedOnboarding = true
                             onboardingDone = true
@@ -62,7 +62,7 @@ struct HomeView: View {
                 }
 
                 Section("How screenshot ideas work") {
-                    Text("When you tap “Use latest screenshot” in the keyboard, Cupidz reads the text from your most recent screenshot on this phone, shows it to you for confirmation, and only then sends that text — never the image — to your backend when you tap “Get ideas”.")
+                    Text("Cupidz never reads nearby conversation text. Tap “Use latest screenshot” to read a screenshot on this phone, confirm the extracted text, then tap “Get ideas”. Only the confirmed screenshot text is sent to your backend — never the image.")
                         .font(.subheadline)
                     if onboardingDone {
                         Button("Show setup guide again") {

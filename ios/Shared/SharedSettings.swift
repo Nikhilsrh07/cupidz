@@ -2,8 +2,6 @@ import Foundation
 
 enum SharedSetting: String {
     case backendURL
-    case apiToken
-    case includeContext
     case approachesJSON
     case aboutMeJSON
     case replyLengthJSON
@@ -17,14 +15,16 @@ enum SharedSetting: String {
 enum SharedSettings {
     static let appGroupID = "group.com.nikhilsrh07.cupidz"
 
-    private static var defaults: UserDefaults? {
-        UserDefaults(suiteName: appGroupID)
-    }
+    private static let defaults: UserDefaults? = {
+        let defaults = UserDefaults(suiteName: appGroupID)
+        defaults?.removeObject(forKey: "apiToken")
+        return defaults
+    }()
 
     // MARK: - Simple string settings (backend connection)
 
     /// Non-secret defaults baked into the app so it works out of the box.
-    /// Secrets (access token, AI provider key) are never hardcoded.
+    /// The AI provider key stays on the backend and is never stored in the app.
     static let defaultBackendURL = "https://cupidz.vercel.app"
 
     static func value(for setting: SharedSetting) -> String {
@@ -41,11 +41,7 @@ enum SharedSettings {
     }
 
     static var isBackendConfigured: Bool {
-        !value(for: .backendURL).isEmpty && value(for: .apiToken).count >= 32
-    }
-
-    static var includeNearbyContext: Bool {
-        value(for: .includeContext) == "true"
+        !value(for: .backendURL).isEmpty
     }
 
     // MARK: - Codable JSON settings
